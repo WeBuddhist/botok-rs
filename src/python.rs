@@ -13,6 +13,10 @@ use crate::tokenizer::{SimpleTokenizer as RustSimpleTokenizer, Tokenizer as Rust
 use crate::trie::{Trie, TrieBuilder, WordData};
 
 #[cfg(feature = "download")]
+use crate::adjust::AdjustTokens;
+#[cfg(feature = "download")]
+use crate::config::Config;
+#[cfg(feature = "download")]
 use crate::dialect_pack;
 
 /// A Python-compatible Token class
@@ -130,6 +134,9 @@ impl PyToken {
 pub struct PyWordTokenizer {
     /// Shared trie reference - avoids expensive clones on each tokenize() call
     trie: Arc<Trie>,
+    /// AdjustTokens rules from Config (None until a dialect pack is loaded)
+    #[cfg(feature = "download")]
+    adjust: Option<AdjustTokens>,
 }
 
 #[pymethods]
@@ -147,21 +154,36 @@ impl PyWordTokenizer {
     #[pyo3(signature = (dialect_name=None, base_path=None, auto_download=true))]
     fn new(dialect_name: Option<&str>, base_path: Option<&str>, auto_download: bool) -> PyResult<Self> {
         let mut trie = Trie::new();
-        
+        #[cfg(feature = "download")]
+        let mut adjust = None;
+
         #[cfg(feature = "download")]
         if auto_download {
             let dialect = dialect_name.unwrap_or(dialect_pack::DEFAULT_DIALECT_PACK);
             let base = base_path.map(std::path::Path::new);
-            
-            // Download dialect pack if needed
-            let pack_path = dialect_pack::get_dialect_pack(dialect, base)
+            let config = Config::new(Some(dialect), base)
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
-
-            trie = dialect_pack::build_trie_from_dialect_pack(&pack_path)
+            trie = config
+                .build_trie()
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+            let mut rule_paths = Vec::new();
+            if let Some(paths) = config.dictionary.get("rules") {
+                rule_paths.extend(paths.iter().cloned());
+            }
+            if let Some(paths) = config.adjustments.get("rules") {
+                rule_paths.extend(paths.iter().cloned());
+            }
+            adjust = Some(
+                AdjustTokens::from_rule_files(&rule_paths)
+                    .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?,
+            );
         }
-        
-        Ok(PyWordTokenizer { trie: Arc::new(trie) })
+
+        Ok(PyWordTokenizer {
+            trie: Arc::new(trie),
+            #[cfg(feature = "download")]
+            adjust,
+        })
     }
 
     /// Load words from a TSV string
@@ -197,13 +219,24 @@ impl PyWordTokenizer {
     #[pyo3(signature = (dialect_name, base_path=None))]
     fn load_dialect_pack(&mut self, dialect_name: &str, base_path: Option<&str>) -> PyResult<()> {
         let base = base_path.map(std::path::Path::new);
-        
-        let pack_path = dialect_pack::get_dialect_pack(dialect_name, base)
+        let config = Config::new(Some(dialect_name), base)
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
-
-        let trie = dialect_pack::build_trie_from_dialect_pack(&pack_path)
+        let trie = config
+            .build_trie()
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
         self.trie = Arc::new(trie);
+
+        let mut rule_paths = Vec::new();
+        if let Some(paths) = config.dictionary.get("rules") {
+            rule_paths.extend(paths.iter().cloned());
+        }
+        if let Some(paths) = config.adjustments.get("rules") {
+            rule_paths.extend(paths.iter().cloned());
+        }
+        self.adjust = Some(
+            AdjustTokens::from_rule_files(&rule_paths)
+                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?,
+        );
 
         Ok(())
     }
@@ -239,14 +272,16 @@ impl PyWordTokenizer {
     /// Returns:
     ///     List of Token objects
     #[pyo3(signature = (text, split_affixes=true, spaces_as_punct=false))]
-    fn tokenize(&self, text: &str, split_affixes: bool, spaces_as_punct: bool) -> Vec<PyToken> {
-        // Use Arc::clone for cheap reference counting instead of cloning the whole trie
+    fn tokenize(&self, text: &str, split_affixes: bool, spaces_as_punct: bool) -> PyResult<Vec<PyToken>> {
         let tokenizer = RustTokenizer::with_arc(Arc::clone(&self.trie));
-        tokenizer
-            .tokenize_with_full_options(text, split_affixes, spaces_as_punct)
-            .into_iter()
-            .map(PyToken::from)
-            .collect()
+        let mut tokens =
+            tokenizer.tokenize_with_full_options(text, split_affixes, spaces_as_punct);
+        #[cfg(feature = "download")]
+        if let Some(adj) = &self.adjust {
+            adj.adjust(&mut tokens)
+                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+        }
+        Ok(tokens.into_iter().map(PyToken::from).collect())
     }
 
     /// Get the number of words in the dictionary

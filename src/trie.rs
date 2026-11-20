@@ -9,9 +9,26 @@
 //! all affixed forms of each word. This is essential for Tibetan NLP since Tibetan
 //! has productive affixation (particles like འི, ས, ར, etc. attach to words).
 
-use crate::syllable::{AffixData, SylComponents};
+use crate::syllable::{AffixData, SylComponents, TSEK};
 use crate::token::Sense;
 use std::collections::HashMap;
+
+/// Join lemma syllables with trailing tsek (Python `Trie.__join_syls`).
+fn join_lemma_syls(lemma: &str) -> String {
+    let syls: Vec<&str> = lemma
+        .split(TSEK)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if syls.is_empty() {
+        return lemma.to_string();
+    }
+    let mut out = String::new();
+    for syl in syls {
+        out.push_str(syl);
+        out.push(TSEK);
+    }
+    out
+}
 
 /// Data associated with a word in the Trie
 #[derive(Debug, Clone, Default)]
@@ -436,8 +453,13 @@ impl TrieBuilder {
             let pos = parts.get(1).and_then(|s| {
                 if s.is_empty() { None } else { Some(s.to_string()) }
             });
+            // Match Python Trie.__join_syls: lemma syllables joined with trailing tsek.
             let lemma = parts.get(2).and_then(|s| {
-                if s.is_empty() { None } else { Some(s.to_string()) }
+                if s.is_empty() {
+                    None
+                } else {
+                    Some(join_lemma_syls(s))
+                }
             });
             let sense_text = parts.get(3).and_then(|s| {
                 if s.is_empty() { None } else { Some(s.to_string()) }

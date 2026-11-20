@@ -7,8 +7,8 @@
 //! An expected-fail case that starts passing fails this test so the list only shrinks.
 
 use botok_rs::{
-    build_trie_from_dialect_pack, get_dialect_pack, is_valid_dialect_pack,
-    legacy_pybo_base_path, Tokenizer, DEFAULT_DIALECT_PACK,
+    get_dialect_pack, is_valid_dialect_pack, legacy_pybo_base_path, Config, WordTokenizer,
+    DEFAULT_DIALECT_PACK,
 };
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -76,19 +76,21 @@ fn golden_dialect_pack() -> PathBuf {
         .unwrap_or_else(|e| panic!("resolve/download general dialect pack: {e}"))
 }
 
-fn tokenizer_from_general_pack() -> &'static Tokenizer {
-    static TOKENIZER: OnceLock<Tokenizer> = OnceLock::new();
+fn word_tokenizer_from_general_pack() -> &'static WordTokenizer {
+    static TOKENIZER: OnceLock<WordTokenizer> = OnceLock::new();
     TOKENIZER.get_or_init(|| {
         let pack = golden_dialect_pack();
-        let trie = build_trie_from_dialect_pack(&pack)
-            .unwrap_or_else(|e| panic!("build trie from {}: {e}", pack.display()));
-        Tokenizer::new(trie)
+        let cfg = Config::from_path(&pack)
+            .unwrap_or_else(|e| panic!("config from {}: {e}", pack.display()));
+        WordTokenizer::from_config(&cfg)
+            .unwrap_or_else(|e| panic!("WordTokenizer from {}: {e}", pack.display()))
     })
 }
 
 fn actual_tokens(input: &str) -> Vec<FixtureToken> {
-    tokenizer_from_general_pack()
+    word_tokenizer_from_general_pack()
         .tokenize(input)
+        .unwrap_or_else(|e| panic!("tokenize {input:?}: {e}"))
         .into_iter()
         .map(|t| FixtureToken {
             text: t.text,
