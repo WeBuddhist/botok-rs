@@ -1,0 +1,8 @@
+{
+  "description": "Case ids that currently diverge from botok 1.1.7",
+  "ids": [
+    "he_is_working",
+    "particles",
+    "affixed"
+  ]
+}

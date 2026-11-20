@@ -40,8 +40,13 @@ pub struct Chunker {
 impl Chunker {
     /// Create a new chunker for the given string
     pub fn new(text: &str) -> Self {
+        Self::with_ignore_chars(text, &[])
+    }
+
+    /// Create a chunker that treats `ignore_chars` as Transparent.
+    pub fn with_ignore_chars(text: &str, ignore_chars: &[char]) -> Self {
         Chunker {
-            bs: BoString::new(text),
+            bs: BoString::with_ignore_chars(text, ignore_chars),
         }
     }
 

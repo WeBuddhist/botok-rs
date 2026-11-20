@@ -1,0 +1,167 @@
+{
+  "botok_version": "1.1.7",
+  "dialect": "general",
+  "fields": [
+    "text",
+    "pos",
+    "lemma"
+  ],
+  "cases": [
+    {
+      "id": "greeting",
+      "input": "བཀྲ་ཤིས་བདེ་ལེགས།",
+      "tokens": [
+        {
+          "text": "བཀྲ་ཤིས་",
+          "pos": "NOUN",
+          "lemma": "བཀྲ་ཤིས་"
+        },
+        {
+          "text": "བདེ་ལེགས",
+          "pos": "NOUN",
+          "lemma": "བདེ་ལེགས་"
+        },
+        {
+          "text": "།",
+          "pos": "",
+          "lemma": ""
+        }
+      ]
+    },
+    {
+      "id": "i_am_tibetan",
+      "input": "ང་བོད་པ་ཡིན།",
+      "tokens": [
+        {
+          "text": "ང་",
+          "pos": "PRON",
+          "lemma": "ང་"
+        },
+        {
+          "text": "བོད་པ་",
+          "pos": "PROPN",
+          "lemma": "བོད་པ་"
+        },
+        {
+          "text": "ཡིན",
+          "pos": "NO_POS",
+          "lemma": "ཡིན་"
+        },
+        {
+          "text": "།",
+          "pos": "",
+          "lemma": ""
+        }
+      ]
+    },
+    {
+      "id": "tibetan_language",
+      "input": "བོད་སྐད།",
+      "tokens": [
+        {
+          "text": "བོད་སྐད",
+          "pos": "PROPN",
+          "lemma": "བོད་སྐད་"
+        },
+        {
+          "text": "།",
+          "pos": "",
+          "lemma": ""
+        }
+      ]
+    },
+    {
+      "id": "he_is_working",
+      "input": "ཁོང་གིས་ལས་ཀ་བྱེད་ཀྱི་འདུག",
+      "tokens": [
+        {
+          "text": "ཁོང་",
+          "pos": "PRON",
+          "lemma": "ཁོང་"
+        },
+        {
+          "text": "གིས་",
+          "pos": "PART",
+          "lemma": "གིས་"
+        },
+        {
+          "text": "ལས་ཀ་",
+          "pos": "OTHER",
+          "lemma": "ལས་ཀ་"
+        },
+        {
+          "text": "བྱེད་",
+          "pos": "VERB",
+          "lemma": "བྱེད་"
+        },
+        {
+          "text": "ཀྱི་",
+          "pos": "PART",
+          "lemma": "གི་"
+        },
+        {
+          "text": "འདུག",
+          "pos": "VERB",
+          "lemma": "འདུག་"
+        }
+      ]
+    },
+    {
+      "id": "particles",
+      "input": "བོད་ཀྱི་སྐད།",
+      "tokens": [
+        {
+          "text": "བོད་",
+          "pos": "PROPN",
+          "lemma": "བོད་"
+        },
+        {
+          "text": "ཀྱི་",
+          "pos": "PART",
+          "lemma": "གི་"
+        },
+        {
+          "text": "སྐད",
+          "pos": "NOUN",
+          "lemma": "སྐད་"
+        },
+        {
+          "text": "།",
+          "pos": "",
+          "lemma": ""
+        }
+      ]
+    },
+    {
+      "id": "affixed",
+      "input": "བུམ་པར་ཆུ་བླུགས།",
+      "tokens": [
+        {
+          "text": "བུམ་པ",
+          "pos": "NOUN",
+          "lemma": "བུམ་པ་"
+        },
+        {
+          "text": "ར་",
+          "pos": "PART",
+          "lemma": "ལ་"
+        },
+        {
+          "text": "ཆུ་",
+          "pos": "NOUN",
+          "lemma": "ཆུ་"
+        },
+        {
+          "text": "བླུགས",
+          "pos": "VERB",
+          "lemma": "བླུགས་"
+        },
+        {
+          "text": "།",
+          "pos": "",
+          "lemma": ""
+        }
+      ]
+    }
+  ]
+}

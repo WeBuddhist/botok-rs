@@ -1,10 +1,12 @@
-# botok-rs
+# botok-rs Blueprint
+
+## System Overview
 
 A fast Tibetan tokenizer written in Rust.
 
 This is a Rust port of the Python [botok](https://github.com/OpenPecha/botok) library. It provides efficient tokenization of Tibetan text using a dictionary-based longest-match algorithm.
 
-## Features
+### Features
 
 - **Fast**: Written in Rust for maximum performance (10-100x faster than Python)
 - **Dictionary-based**: Uses a Trie data structure for efficient longest-match tokenization
@@ -12,6 +14,50 @@ This is a Rust port of the Python [botok](https://github.com/OpenPecha/botok) li
 - **CLI tool**: Includes a command-line interface for quick tokenization
 - **Python bindings**: Use from Python with the same performance benefits
 - **Library**: Can be used as a library in other Rust projects
+
+### Architecture
+
+The tokenizer works in several stages:
+
+1. **Character Classification**: Each character is classified (consonant, vowel, punctuation, etc.)
+2. **Chunking**: Text is segmented into chunks (syllables, punctuation, etc.)
+3. **Trie Lookup**: Syllable sequences are matched against the dictionary using longest-match
+4. **Token Creation**: Matched sequences become tokens with linguistic information
+
+## Local Interface & Invariants
+
+- [`benchmark.py:benchmark_function`](./benchmark.py) — times a callable over warmup + iterations; returns mean/median/stdev/min/max/tokens
+- [`benchmark.py:print_results`](./benchmark.py) — prints timing stats to stdout
+- [`benchmark.py:compare_results`](./benchmark.py) — prints Python vs Rust speedup
+- [`benchmark.py:main`](./benchmark.py) — imports `botok` / `botok_rs` when available and runs size-tiered benchmarks
+- Root manifests: [`Cargo.toml`](./Cargo.toml) (crate `botok-rs`, features `download` / `python`, bin `botok`), [`pyproject.toml`](./pyproject.toml) (maturin, `module-name = "botok_rs.botok_rs"`)
+
+## Subdirectories & System Boundaries
+
+- [src](./src/README.md) — Rust library modules, optional dialect download / PyO3 bindings, `botok` CLI (`main.rs`), and debug [bin](./src/bin/README.md)
+- [python](./python/README.md) — maturin Python package root; public surface in [botok_rs](./python/botok_rs/README.md)
+
+## Global Invariants
+
+- [`src/tokenizer.rs:tokenize_chunks`](./src/tokenizer.rs) — dictionary mode uses longest trie match over syllable chunks; unknown syllables get `pos = Some("NO_POS")`
+- [`src/tokenizer.rs`](./src/tokenizer.rs) — tokenization paths NFC-normalize input before chunking
+- [`src/dialect_pack.rs:dialect_pack_exists`](./src/dialect_pack.rs) — a pack is present only when `<pack>/dictionary/` exists as a directory
+- [`src/lib.rs`](./src/lib.rs) — `download` feature gates dialect-pack APIs; `python` feature gates PyO3 module
+- [`src/token.rs:Token`](./src/token.rs) — Rust `Token` has no `to_dict`; that method exists only on the PyO3 [`Token`](./src/python.rs) wrapper used from Python
+- [`python/botok_rs/__init__.py:__all__`](./python/botok_rs/__init__.py) — Python public API is the listed re-exports from the compiled extension
+
+## Global Side Effects
+
+- [`src/dialect_pack.rs:download_dialect_pack`](./src/dialect_pack.rs) — network fetch from `Esukhia/botok-data`, filesystem create/extract under `~/Documents/botok-rs/dialect_packs/` by default
+- [`src/python.rs:PyWordTokenizer::new`](./src/python.rs) — default `auto_download=true` may download and load dictionary TSV files
+- [`src/main.rs:main`](./src/main.rs) — CLI reads stdin/files and writes tokens/JSON to stdout
+- [`benchmark.py:main`](./benchmark.py) — imports optional packages and prints benchmark results to stdout
+
+## System Verification
+
+- Run: `cargo test`
+
+---
 
 ## Installation
 
@@ -123,7 +169,7 @@ print(t.chunk_type)  # 'TEXT'
 print(t.start)       # 0 (byte offset)
 print(t.len)         # 21 (byte length)
 
-# Convenience methods
+# Convenience methods (Python/PyO3 Token only — Rust Token has no to_dict)
 print(t.is_word())   # True
 print(t.is_punct())  # False
 print(t.to_dict())   # {'text': 'བཀྲ་ཤིས་', 'pos': 'NOUN', ...}
@@ -188,15 +234,6 @@ Columns:
 - `freq`: Frequency count (optional)
 
 Lines starting with `#` are treated as comments.
-
-## Architecture
-
-The tokenizer works in several stages:
-
-1. **Character Classification**: Each character is classified (consonant, vowel, punctuation, etc.)
-2. **Chunking**: Text is segmented into chunks (syllables, punctuation, etc.)
-3. **Trie Lookup**: Syllable sequences are matched against the dictionary using longest-match
-4. **Token Creation**: Matched sequences become tokens with linguistic information
 
 ## Performance
 

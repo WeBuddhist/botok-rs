@@ -335,6 +335,8 @@ pub struct TrieBuilder {
     syl_components: SylComponents,
     /// Whether to auto-generate inflected forms
     inflect: bool,
+    /// Whether newly loaded words are marked Sanskrit (`words_skrt`)
+    skrt: bool,
     /// Cache for inflected forms to avoid recomputation
     inflection_cache: HashMap<String, Vec<(Vec<String>, Option<AffixData>)>>,
 }
@@ -346,6 +348,7 @@ impl TrieBuilder {
             trie: Trie::new(),
             syl_components: SylComponents::new(),
             inflect: false,
+            skrt: false,
             inflection_cache: HashMap::new(),
         }
     }
@@ -356,6 +359,7 @@ impl TrieBuilder {
             trie: Trie::new(),
             syl_components: SylComponents::new(),
             inflect: true,
+            skrt: false,
             inflection_cache: HashMap::new(),
         }
     }
@@ -363,6 +367,12 @@ impl TrieBuilder {
     /// Enable or disable auto-inflection
     pub fn set_inflection(&mut self, enable: bool) -> &mut Self {
         self.inflect = enable;
+        self
+    }
+
+    /// Mark subsequently loaded words as Sanskrit (`words_skrt` category).
+    pub fn set_skrt(&mut self, enable: bool) -> &mut Self {
+        self.skrt = enable;
         self
     }
 
@@ -446,6 +456,7 @@ impl TrieBuilder {
                         pos: pos.clone(),
                         lemma: lemma.clone(),
                         freq,
+                        skrt: self.skrt,
                         affixation: affix_data.map(|a| AffixInfo {
                             len: a.len,
                             affix_type: a.affix_type,
@@ -473,6 +484,7 @@ impl TrieBuilder {
                     pos: pos.clone(),
                     lemma: lemma.clone(),
                     freq,
+                    skrt: self.skrt,
                     ..Default::default()
                 };
 

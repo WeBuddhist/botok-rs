@@ -46,6 +46,7 @@
 pub mod char_categories;
 pub mod chunker;
 pub mod modifiers;
+pub mod normalize;
 pub mod sentence;
 pub mod syllable;
 pub mod token;
@@ -56,6 +57,9 @@ pub mod trie;
 #[cfg(feature = "download")]
 pub mod dialect_pack;
 
+#[cfg(feature = "download")]
+pub mod config;
+
 // Python bindings (only compiled when the "python" feature is enabled)
 #[cfg(feature = "python")]
 pub mod python;
@@ -64,6 +68,7 @@ pub mod python;
 pub use char_categories::{get_char_category, BoString, CharCategory};
 pub use chunker::{Chunk, Chunker};
 pub use modifiers::{apply_all_modifiers, merge_dagdra, split_affixed, generate_default_lemmas};
+pub use normalize::{normalize_unicode, normalize_unicode_with_form};
 pub use sentence::{sentence_tokenize, paragraph_tokenize, Sentence, Paragraph};
 pub use syllable::{SylComponents, AffixData, is_dagdra, DAGDRA, TSEK};
 pub use token::{AffixationInfo, ChunkType, Sense, Token};
@@ -75,8 +80,14 @@ pub use trie::{AffixInfo, Trie, TrieBuilder, TrieNode, WordData};
 pub use dialect_pack::{
     get_dialect_pack, get_default_dialect_pack, download_dialect_pack,
     dialect_pack_path, dialect_pack_exists, list_dictionary_files,
-    default_base_path, DialectPackError, DEFAULT_DIALECT_PACK,
+    list_pack_component_by_category, build_trie_from_dialect_pack,
+    default_base_path, legacy_pybo_base_path, resolve_dialect_pack_path,
+    resolve_dialect_pack_path_with_bases, is_valid_dialect_pack,
+    DialectPackError, DEFAULT_DIALECT_PACK,
 };
+
+#[cfg(feature = "download")]
+pub use config::Config;
 
 /// Version of the library
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Python botok for fixture check
+        run: pip install 'botok==1.1.7'
+
+      - name: Verify golden fixtures match botok 1.1.7
+        env:
+          # WordTokenizer downloads into ~/Documents/pybo/...; keep HOME stable for cargo test.
+          HOME: ${{ github.workspace }}/.ci-home
+        run: |
+          mkdir -p "$HOME/Documents"
+          python3 scripts/regenerate_golden_fixtures.py --check
+
+      - name: Run tests
+        run: cargo test
+        env:
+          HOME: ${{ github.workspace }}/.ci-home

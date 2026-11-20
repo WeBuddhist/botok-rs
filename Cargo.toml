@@ -32,3 +32,8 @@ python = ["pyo3", "download"]
 [[bin]]
 name = "botok"
 path = "src/main.rs"
+
+[[test]]
+name = "golden_word_tokenizer"
+path = "tests/golden_word_tokenizer.rs"
+required-features = ["download"]

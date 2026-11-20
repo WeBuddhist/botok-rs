@@ -156,18 +156,9 @@ impl PyWordTokenizer {
             // Download dialect pack if needed
             let pack_path = dialect_pack::get_dialect_pack(dialect, base)
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
-            
-            // Load all dictionary files
-            let dict_files = dialect_pack::list_dictionary_files(&pack_path)
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyIOError, _>(e.to_string()))?;
-            
-            let mut builder = TrieBuilder::new();
-            for file in dict_files {
-                if let Ok(content) = std::fs::read_to_string(&file) {
-                    builder.load_tsv(&content);
-                }
-            }
-            trie = builder.build();
+
+            trie = dialect_pack::build_trie_from_dialect_pack(&pack_path)
+                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
         }
         
         Ok(PyWordTokenizer { trie: Arc::new(trie) })
@@ -209,18 +200,11 @@ impl PyWordTokenizer {
         
         let pack_path = dialect_pack::get_dialect_pack(dialect_name, base)
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
-        
-        let dict_files = dialect_pack::list_dictionary_files(&pack_path)
-            .map_err(|e| PyErr::new::<pyo3::exceptions::PyIOError, _>(e.to_string()))?;
-        
-        let mut builder = TrieBuilder::new();
-        for file in dict_files {
-            if let Ok(content) = std::fs::read_to_string(&file) {
-                builder.load_tsv(&content);
-            }
-        }
-        self.trie = Arc::new(builder.build());
-        
+
+        let trie = dialect_pack::build_trie_from_dialect_pack(&pack_path)
+            .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+        self.trie = Arc::new(trie);
+
         Ok(())
     }
 

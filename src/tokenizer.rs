@@ -55,21 +55,31 @@ impl Tokenizer {
     /// * `split_affixes` - Whether to split affixed particles into separate tokens
     /// * `spaces_as_punct` - Whether to treat spaces as punctuation tokens
     pub fn tokenize_with_full_options(&self, text: &str, split_affixes: bool, spaces_as_punct: bool) -> Vec<Token> {
-        // Normalize Unicode (NFC normalization)
+        self.tokenize_with_ignore_chars(text, split_affixes, spaces_as_punct, &[])
+    }
+
+    /// Tokenize with Python-compatible `ignore_chars` (treated as Transparent).
+    pub fn tokenize_with_ignore_chars(
+        &self,
+        text: &str,
+        split_affixes: bool,
+        spaces_as_punct: bool,
+        ignore_chars: &[char],
+    ) -> Vec<Token> {
+        // NFC for general Unicode; Tibetan-specific normalize is a separate prep
+        // (`normalize_unicode`) matching Python's WordTokenizer path.
         let normalized: String = text.nfc().collect();
-        
-        let chunker = Chunker::new(&normalized);
+
+        let chunker = Chunker::with_ignore_chars(&normalized, ignore_chars);
         let chunks = chunker.make_chunks();
         let mut tokens = self.tokenize_chunks(&chunks, &normalized);
-        
-        // If spaces_as_punct is enabled, split space-containing tokens
+
         if spaces_as_punct {
             tokens = self.split_spaces_as_punct(tokens);
         }
-        
-        // Apply post-processing
+
         apply_all_modifiers(&mut tokens, split_affixes);
-        
+
         tokens
     }
 

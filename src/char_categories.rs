@@ -191,7 +191,21 @@ pub struct BoString {
 impl BoString {
     /// Create a new BoString from a string
     pub fn new(s: &str) -> Self {
-        let categories: Vec<CharCategory> = s.chars().map(get_char_category).collect();
+        Self::with_ignore_chars(s, &[])
+    }
+
+    /// Create a BoString treating `ignore_chars` as Transparent (Python `ignore_chars`).
+    pub fn with_ignore_chars(s: &str, ignore_chars: &[char]) -> Self {
+        let categories: Vec<CharCategory> = s
+            .chars()
+            .map(|c| {
+                if ignore_chars.contains(&c) {
+                    CharCategory::Transparent
+                } else {
+                    get_char_category(c)
+                }
+            })
+            .collect();
         BoString {
             string: s.to_string(),
             categories,
