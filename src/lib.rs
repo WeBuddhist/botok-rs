@@ -60,6 +60,12 @@ pub mod dialect_pack;
 #[cfg(feature = "download")]
 pub mod config;
 
+pub mod cql;
+pub mod adjust;
+
+#[cfg(feature = "download")]
+pub mod word_tokenizer;
+
 // Python bindings (only compiled when the "python" feature is enabled)
 #[cfg(feature = "python")]
 pub mod python;
@@ -88,6 +94,12 @@ pub use dialect_pack::{
 
 #[cfg(feature = "download")]
 pub use config::Config;
+
+pub use cql::{parse_replace_cql, apply_replace_attrs, Query as CqlQuery, CqlError};
+pub use adjust::{AdjustTokens, AdjustRule, AdjustOp, AdjustError};
+
+#[cfg(feature = "download")]
+pub use word_tokenizer::{WordTokenizer, WordTokenizerError};
 
 /// Version of the library
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

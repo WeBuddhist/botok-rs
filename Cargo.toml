@@ -37,3 +37,8 @@ path = "src/main.rs"
 name = "golden_word_tokenizer"
 path = "tests/golden_word_tokenizer.rs"
 required-features = ["download"]
+
+[[test]]
+name = "adjust_tokens_replace"
+path = "tests/adjust_tokens_replace.rs"
+required-features = ["download"]

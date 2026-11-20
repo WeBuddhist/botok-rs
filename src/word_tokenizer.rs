@@ -1,0 +1,119 @@
+//! WordTokenizer pipeline: Config-backed trie + modifiers + AdjustTokens.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use crate::adjust::{AdjustError, AdjustTokens};
+use crate::config::Config;
+use crate::dialect_pack::DialectPackError;
+use crate::modifiers::apply_all_modifiers;
+use crate::token::Token;
+use crate::tokenizer::Tokenizer;
+use crate::trie::Trie;
+
+#[derive(Debug)]
+pub enum WordTokenizerError {
+    Dialect(DialectPackError),
+    Adjust(AdjustError),
+}
+
+impl std::fmt::Display for WordTokenizerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            WordTokenizerError::Dialect(e) => write!(f, "{e}"),
+            WordTokenizerError::Adjust(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for WordTokenizerError {}
+
+impl From<DialectPackError> for WordTokenizerError {
+    fn from(value: DialectPackError) -> Self {
+        WordTokenizerError::Dialect(value)
+    }
+}
+
+impl From<AdjustError> for WordTokenizerError {
+    fn from(value: AdjustError) -> Self {
+        WordTokenizerError::Adjust(value)
+    }
+}
+
+/// Python-familiar WordTokenizer: Config load + full post-processing including AdjustTokens.
+pub struct WordTokenizer {
+    tokenizer: Tokenizer,
+    adjust: AdjustTokens,
+    ignore_chars: Vec<char>,
+}
+
+impl WordTokenizer {
+    /// Build from a `Config` (dictionary + adjustment rules).
+    pub fn from_config(config: &Config) -> Result<Self, WordTokenizerError> {
+        let trie = config.build_trie()?;
+        Self::from_trie_and_config(trie, config)
+    }
+
+    /// Convenience: resolve/download named pack and build.
+    pub fn new(
+        dialect_name: Option<&str>,
+        base_path: Option<&Path>,
+    ) -> Result<Self, WordTokenizerError> {
+        let config = Config::new(dialect_name, base_path)?;
+        Self::from_config(&config)
+    }
+
+    fn from_trie_and_config(trie: Trie, config: &Config) -> Result<Self, WordTokenizerError> {
+        let mut rule_paths = Vec::new();
+        if let Some(paths) = config.dictionary.get("rules") {
+            rule_paths.extend(paths.iter().cloned());
+        }
+        if let Some(paths) = config.adjustments.get("rules") {
+            rule_paths.extend(paths.iter().cloned());
+        }
+        let adjust = AdjustTokens::from_rule_files(&rule_paths)?;
+        Ok(WordTokenizer {
+            tokenizer: Tokenizer::with_arc(Arc::new(trie)),
+            adjust,
+            ignore_chars: Vec::new(),
+        })
+    }
+
+    pub fn set_ignore_chars(&mut self, chars: Vec<char>) {
+        self.ignore_chars = chars;
+    }
+
+    pub fn tokenize(&self, text: &str) -> Result<Vec<Token>, WordTokenizerError> {
+        self.tokenize_with_options(text, true, false)
+    }
+
+    pub fn tokenize_with_options(
+        &self,
+        text: &str,
+        split_affixes: bool,
+        spaces_as_punct: bool,
+    ) -> Result<Vec<Token>, WordTokenizerError> {
+        let mut tokens = self.tokenizer.tokenize_with_ignore_chars(
+            text,
+            split_affixes,
+            spaces_as_punct,
+            &self.ignore_chars,
+        );
+        // tokenize_with_ignore_chars already applied modifiers; AdjustTokens is last.
+        // Re-apply only AdjustTokens (modifiers already done inside tokenizer).
+        self.adjust.adjust(&mut tokens)?;
+        Ok(tokens)
+    }
+
+    /// Expose underlying trie for tests/inspection.
+    pub fn trie(&self) -> &Trie {
+        self.tokenizer.trie()
+    }
+}
+
+/// Tokenize without AdjustTokens but with modifiers — used when building raw paths.
+pub fn tokenize_with_modifiers(tokenizer: &Tokenizer, text: &str, split_affixes: bool) -> Vec<Token> {
+    let mut tokens = tokenizer.tokenize_raw(text);
+    apply_all_modifiers(&mut tokens, split_affixes);
+    tokens
+}
