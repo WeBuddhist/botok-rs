@@ -309,20 +309,20 @@ pub fn list_pack_component_by_category(
     Ok(out)
 }
 
-/// Build a trie from a dialect pack the way Python WordTokenizer does:
-/// inflection on for `words` / `words_skrt`, off for `words_non_inflected`,
-/// then apply `remove` overlays. Dictionary is loaded before adjustments.
-pub fn build_trie_from_dialect_pack(
-    dialect_pack_path: &Path,
+/// Build a trie from already-resolved category → TSV maps (Config merge-aware).
+///
+/// Loads `dictionary` then `adjustments` with Python WordTokenizer inflection:
+/// on for `words` / `words_skrt`, off for `words_non_inflected`, then `remove`
+/// overlays. Skips `rules` (AdjustTokens).
+pub fn build_trie_from_category_maps(
+    dictionary: &std::collections::BTreeMap<String, Vec<PathBuf>>,
+    adjustments: &std::collections::BTreeMap<String, Vec<PathBuf>>,
 ) -> Result<crate::trie::Trie, DialectPackError> {
     use crate::trie::TrieBuilder;
 
     let mut builder = TrieBuilder::new();
 
-    for component in ["dictionary", "adjustments"] {
-        let categories = list_pack_component_by_category(dialect_pack_path, component)
-            .map_err(|e| DialectPackError::Io(e.to_string()))?;
-
+    for categories in [dictionary, adjustments] {
         // Stable Python-like order: lexica first, then remove. Skip rules (AdjustTokens).
         for category in ["words", "words_skrt", "words_non_inflected"] {
             if let Some(files) = categories.get(category) {
@@ -357,6 +357,17 @@ pub fn build_trie_from_dialect_pack(
     }
 
     Ok(builder.build())
+}
+
+/// Build a trie from a dialect pack the way Python WordTokenizer does.
+pub fn build_trie_from_dialect_pack(
+    dialect_pack_path: &Path,
+) -> Result<crate::trie::Trie, DialectPackError> {
+    let dictionary = list_pack_component_by_category(dialect_pack_path, "dictionary")
+        .map_err(|e| DialectPackError::Io(e.to_string()))?;
+    let adjustments = list_pack_component_by_category(dialect_pack_path, "adjustments")
+        .map_err(|e| DialectPackError::Io(e.to_string()))?;
+    build_trie_from_category_maps(&dictionary, &adjustments)
 }
 
 fn collect_tsv_files(dir: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {

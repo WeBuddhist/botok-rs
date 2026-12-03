@@ -59,6 +59,7 @@ from .botok_rs import (
     chunk,
     get_syls,
     tokenize_simple,
+    normalize_corpus,
     sentence_tokenize,
     paragraph_tokenize,
     # Dialect pack functions
@@ -83,6 +84,7 @@ __all__ = [
     "chunk",
     "get_syls",
     "tokenize_simple",
+    "normalize_corpus",
     "sentence_tokenize",
     "paragraph_tokenize",
     # Dialect pack functions

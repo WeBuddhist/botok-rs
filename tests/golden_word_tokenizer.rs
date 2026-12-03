@@ -1,7 +1,7 @@
 //! Golden-fixture comparison of botok-rs WordTokenizer output vs Python botok 1.1.7.
 //!
-//! Seam: `Tokenizer::tokenize` after loading the `general` dialect pack the same way
-//! today's WordTokenizer path does (dictionary TSVs, no inflection yet).
+//! Seam: `WordTokenizer` from `Config` on the `general` dialect pack (category-aware
+//! inflection, particle lemmas, AdjustTokens).
 //!
 //! Cases listed in `tests/fixtures/golden/expected_fail.json` must fail.
 //! An expected-fail case that starts passing fails this test so the list only shrinks.
@@ -34,6 +34,8 @@ struct FixtureToken {
     text: String,
     pos: String,
     lemma: String,
+    /// Primary dictionary sense lemma (from `token.senses[0].lemma`).
+    sense: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -87,15 +89,24 @@ fn word_tokenizer_from_general_pack() -> &'static WordTokenizer {
     })
 }
 
+fn primary_sense_lemma(token: &botok_rs::Token) -> String {
+    token
+        .senses
+        .first()
+        .and_then(|s| s.lemma.clone().or_else(|| s.sense.clone()))
+        .unwrap_or_default()
+}
+
 fn actual_tokens(input: &str) -> Vec<FixtureToken> {
     word_tokenizer_from_general_pack()
         .tokenize(input)
         .unwrap_or_else(|e| panic!("tokenize {input:?}: {e}"))
         .into_iter()
         .map(|t| FixtureToken {
-            text: t.text,
-            pos: t.pos.unwrap_or_default(),
-            lemma: t.lemma.unwrap_or_default(),
+            text: t.text.clone(),
+            pos: t.pos.clone().unwrap_or_default(),
+            lemma: t.lemma.clone().unwrap_or_default(),
+            sense: primary_sense_lemma(&t),
         })
         .collect()
 }

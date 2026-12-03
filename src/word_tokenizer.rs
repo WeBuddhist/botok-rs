@@ -8,7 +8,6 @@ use std::sync::Arc;
 use crate::adjust::{AdjustError, AdjustTokens};
 use crate::config::Config;
 use crate::dialect_pack::DialectPackError;
-use crate::modifiers::apply_all_modifiers;
 use crate::syllable::TSEK;
 use crate::token::Token;
 use crate::tokenizer::Tokenizer;
@@ -69,19 +68,8 @@ impl WordTokenizer {
     }
 
     fn from_trie_and_config(trie: Trie, config: &Config) -> Result<Self, WordTokenizerError> {
-        let mut rule_paths = Vec::new();
-        if let Some(paths) = config.dictionary.get("rules") {
-            rule_paths.extend(paths.iter().cloned());
-        }
-        if let Some(paths) = config.adjustments.get("rules") {
-            rule_paths.extend(paths.iter().cloned());
-        }
-        let adjust = AdjustTokens::from_rule_files(&rule_paths)?;
-        let part_lemmas = load_part_lemmas(
-            &config
-                .dialect_pack_path
-                .join("dictionary/words_non_inflected/particles.tsv"),
-        );
+        let adjust = AdjustTokens::from_rule_files(&config.rule_paths())?;
+        let part_lemmas = load_part_lemmas_from_paths(&config.particle_lemma_paths());
         Ok(WordTokenizer {
             tokenizer: Tokenizer::with_arc(Arc::new(trie)),
             adjust,
@@ -90,8 +78,19 @@ impl WordTokenizer {
         })
     }
 
+    /// Characters stripped before chunking (Python `WordTokenizer(ignore_chars=…)`).
     pub fn set_ignore_chars(&mut self, chars: Vec<char>) {
         self.ignore_chars = chars;
+    }
+
+    /// Replace the underlying trie (PyO3 `load_tsv` / `add_word` paths).
+    pub fn set_trie(&mut self, trie: Trie) {
+        self.tokenizer = Tokenizer::with_arc(Arc::new(trie));
+    }
+
+    /// Shared trie handle for PyO3 / callers that need `Arc`.
+    pub fn trie_arc(&self) -> Arc<Trie> {
+        self.tokenizer.trie_arc()
     }
 
     pub fn tokenize(&self, text: &str) -> Result<Vec<Token>, WordTokenizerError> {
@@ -121,11 +120,14 @@ impl WordTokenizer {
     }
 }
 
-/// Tokenize without AdjustTokens but with modifiers — used when building raw paths.
-pub fn tokenize_with_modifiers(tokenizer: &Tokenizer, text: &str, split_affixes: bool) -> Vec<Token> {
-    let mut tokens = tokenizer.tokenize_raw(text);
-    apply_all_modifiers(&mut tokens, split_affixes);
-    tokens
+fn load_part_lemmas_from_paths(paths: &[std::path::PathBuf]) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    for path in paths {
+        for (form, lemma) in load_part_lemmas(path) {
+            map.insert(form, lemma);
+        }
+    }
+    map
 }
 
 fn load_part_lemmas(path: &Path) -> HashMap<String, String> {
@@ -165,7 +167,17 @@ fn apply_particle_lemmas(tokens: &mut [Token], part_lemmas: &HashMap<String, Str
         if token.is_affix && !token.is_affix_host {
             let part: String = token.syls.concat();
             let base = part_lemmas.get(&part).cloned().unwrap_or(part);
-            token.lemma = Some(format!("{base}{TSEK}"));
+            let lemma = format!("{base}{TSEK}");
+            token.lemma = Some(lemma.clone());
+            // Python keeps a particle sense entry with the remapped lemma.
+            if token.senses.is_empty() {
+                token.senses.push(crate::token::Sense {
+                    lemma: Some(lemma),
+                    ..Default::default()
+                });
+            } else if let Some(sense) = token.senses.first_mut() {
+                sense.lemma = Some(lemma);
+            }
             continue;
         }
         if !token.is_affix && token.is_affix_host {

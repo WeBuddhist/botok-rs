@@ -4,7 +4,8 @@
   "fields": [
     "text",
     "pos",
-    "lemma"
+    "lemma",
+    "sense"
   ],
   "cases": [
     {
@@ -14,17 +15,20 @@
         {
           "text": "བཀྲ་ཤིས་",
           "pos": "NOUN",
-          "lemma": "བཀྲ་ཤིས་"
+          "lemma": "བཀྲ་ཤིས་",
+          "sense": "བཀྲ་ཤིས་"
         },
         {
           "text": "བདེ་ལེགས",
           "pos": "NOUN",
-          "lemma": "བདེ་ལེགས་"
+          "lemma": "བདེ་ལེགས་",
+          "sense": "བདེ་ལེགས་"
         },
         {
           "text": "།",
           "pos": "",
-          "lemma": ""
+          "lemma": "",
+          "sense": ""
         }
       ]
     },
@@ -35,22 +39,26 @@
         {
           "text": "ང་",
           "pos": "PRON",
-          "lemma": "ང་"
+          "lemma": "ང་",
+          "sense": "ང་"
         },
         {
           "text": "བོད་པ་",
           "pos": "PROPN",
-          "lemma": "བོད་པ་"
+          "lemma": "བོད་པ་",
+          "sense": "བོད་"
         },
         {
           "text": "ཡིན",
           "pos": "NO_POS",
-          "lemma": "ཡིན་"
+          "lemma": "ཡིན་",
+          "sense": "ཡིན་"
         },
         {
           "text": "།",
           "pos": "",
-          "lemma": ""
+          "lemma": "",
+          "sense": ""
         }
       ]
     },
@@ -61,12 +69,14 @@
         {
           "text": "བོད་སྐད",
           "pos": "PROPN",
-          "lemma": "བོད་སྐད་"
+          "lemma": "བོད་སྐད་",
+          "sense": "བོད་སྐད་"
         },
         {
           "text": "།",
           "pos": "",
-          "lemma": ""
+          "lemma": "",
+          "sense": ""
         }
       ]
     },
@@ -77,32 +87,38 @@
         {
           "text": "ཁོང་",
           "pos": "PRON",
-          "lemma": "ཁོང་"
+          "lemma": "ཁོང་",
+          "sense": "ཁོང་"
         },
         {
           "text": "གིས་",
           "pos": "PART",
-          "lemma": "གིས་"
+          "lemma": "གིས་",
+          "sense": "གིས་"
         },
         {
           "text": "ལས་ཀ་",
           "pos": "OTHER",
-          "lemma": "ལས་ཀ་"
+          "lemma": "ལས་ཀ་",
+          "sense": "ལས་ཀ་"
         },
         {
           "text": "བྱེད་",
           "pos": "VERB",
-          "lemma": "བྱེད་"
+          "lemma": "བྱེད་",
+          "sense": "བྱེད་"
         },
         {
           "text": "ཀྱི་",
           "pos": "PART",
-          "lemma": "གི་"
+          "lemma": "གི་",
+          "sense": "གི་"
         },
         {
           "text": "འདུག",
           "pos": "VERB",
-          "lemma": "འདུག་"
+          "lemma": "འདུག་",
+          "sense": "འདུག་"
         }
       ]
     },
@@ -113,22 +129,26 @@
         {
           "text": "བོད་",
           "pos": "PROPN",
-          "lemma": "བོད་"
+          "lemma": "བོད་",
+          "sense": "བོད་"
         },
         {
           "text": "ཀྱི་",
           "pos": "PART",
-          "lemma": "གི་"
+          "lemma": "གི་",
+          "sense": "གི་"
         },
         {
           "text": "སྐད",
           "pos": "NOUN",
-          "lemma": "སྐད་"
+          "lemma": "སྐད་",
+          "sense": "སྐད་"
         },
         {
           "text": "།",
           "pos": "",
-          "lemma": ""
+          "lemma": "",
+          "sense": ""
         }
       ]
     },
@@ -139,27 +159,32 @@
         {
           "text": "བུམ་པ",
           "pos": "NOUN",
-          "lemma": "བུམ་པ་"
+          "lemma": "བུམ་པ་",
+          "sense": "བུམ་པ་"
         },
         {
           "text": "ར་",
           "pos": "PART",
-          "lemma": "ལ་"
+          "lemma": "ལ་",
+          "sense": "ལ་"
         },
         {
           "text": "ཆུ་",
           "pos": "NOUN",
-          "lemma": "ཆུ་"
+          "lemma": "ཆུ་",
+          "sense": "ཆུ་"
         },
         {
           "text": "བླུགས",
           "pos": "VERB",
-          "lemma": "བླུགས་"
+          "lemma": "བླུགས་",
+          "sense": "བླུགས་"
         },
         {
           "text": "།",
           "pos": "",
-          "lemma": ""
+          "lemma": "",
+          "sense": ""
         }
       ]
     }

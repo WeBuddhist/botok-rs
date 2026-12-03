@@ -46,10 +46,24 @@ def require_botok() -> None:
         )
 
 
+def primary_sense_lemma(token) -> str:
+    """Primary dictionary sense lemma (gates sense selection fidelity)."""
+    senses = getattr(token, "senses", None) or []
+    if not senses:
+        return ""
+    sense0 = senses[0]
+    return sense0.get("lemma") or sense0.get("sense") or ""
+
+
 def token_record(token) -> dict[str, str]:
     pos = token.pos or ""
     lemma = token.lemma or ""
-    return {"text": token.text, "pos": pos, "lemma": lemma}
+    return {
+        "text": token.text,
+        "pos": pos,
+        "lemma": lemma,
+        "sense": primary_sense_lemma(token),
+    }
 
 
 def build_fixture() -> dict:
@@ -63,7 +77,7 @@ def build_fixture() -> dict:
     return {
         "botok_version": REQUIRED_BOTOK,
         "dialect": "general",
-        "fields": ["text", "pos", "lemma"],
+        "fields": ["text", "pos", "lemma", "sense"],
         "cases": cases,
     }
 

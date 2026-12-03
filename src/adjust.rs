@@ -200,7 +200,8 @@ fn split_on_matches(
     Ok(out)
 }
 
-fn token_merge(a: &Token, b: &Token) -> Token {
+/// Low-level merge primitive (Python `TokenMerge` / MergingMatcher substrate).
+pub fn token_merge(a: &Token, b: &Token) -> Token {
     let mut merged = a.clone();
     merged.text.push_str(&b.text);
     merged.len += b.len;
@@ -213,7 +214,10 @@ fn token_merge(a: &Token, b: &Token) -> Token {
     merged
 }
 
-fn token_split(
+/// Low-level split primitive (Python `TokenSplit` / SplittingMatcher substrate).
+///
+/// `split_idx` is 1-based. `mode` selects syllable (`:`) or character (`::`) split.
+pub fn token_split(
     token: &Token,
     split_idx: usize,
     mode: SplitMode,
@@ -420,10 +424,10 @@ fn parse_rule(
         ":" => (AdjustOp::Split, Some(SplitMode::Syl)),
         "::" => (AdjustOp::Split, Some(SplitMode::Char)),
         other => {
-            return Err(AdjustError::Syntax {
+            return Err(AdjustError::UnsupportedOp {
                 source: source.into(),
                 line,
-                message: format!("unsupported op {other:?}; expected +, =, :, ::"),
+                op: other.to_string(),
             });
         }
     };

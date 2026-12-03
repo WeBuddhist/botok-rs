@@ -13,11 +13,11 @@ use crate::tokenizer::{SimpleTokenizer as RustSimpleTokenizer, Tokenizer as Rust
 use crate::trie::{Trie, TrieBuilder, WordData};
 
 #[cfg(feature = "download")]
-use crate::adjust::AdjustTokens;
-#[cfg(feature = "download")]
 use crate::config::Config;
 #[cfg(feature = "download")]
 use crate::dialect_pack;
+#[cfg(feature = "download")]
+use crate::word_tokenizer::WordTokenizer as RustWordTokenizer;
 
 /// A Python-compatible Token class
 #[pyclass(name = "Token")]
@@ -120,10 +120,12 @@ impl PyToken {
 }
 
 /// Word Tokenizer - the main tokenizer class
-/// 
+///
 /// This provides dictionary-based tokenization using longest-match.
-/// By default, it automatically downloads the dialect pack on first use.
-/// 
+/// By default, it automatically downloads the dialect pack on first use and
+/// runs the same pipeline as Rust `WordTokenizer` (modifiers, particle lemmas,
+/// AdjustTokens).
+///
 /// Example:
 ///     >>> from botok_rs import WordTokenizer
 ///     >>> wt = WordTokenizer()  # Auto-downloads dialect pack
@@ -132,30 +134,35 @@ impl PyToken {
 ///     ...     print(t.text, t.pos)
 #[pyclass(name = "WordTokenizer")]
 pub struct PyWordTokenizer {
-    /// Shared trie reference - avoids expensive clones on each tokenize() call
-    trie: Arc<Trie>,
-    /// AdjustTokens rules from Config (None until a dialect pack is loaded)
+    /// Full Config-backed pipeline when a dialect pack is loaded.
     #[cfg(feature = "download")]
-    adjust: Option<AdjustTokens>,
+    pipeline: Option<RustWordTokenizer>,
+    /// Fallback trie when no dialect pack is loaded (manual TSV / empty).
+    fallback_trie: Arc<Trie>,
+    ignore_chars: Vec<char>,
 }
 
 #[pymethods]
 impl PyWordTokenizer {
     /// Create a new WordTokenizer.
-    /// 
+    ///
     /// Args:
     ///     dialect_name: Name of the dialect pack to use (default: "general")
     ///     base_path: Base path for dialect packs (default: ~/Documents/botok-rs/dialect_packs/)
     ///     auto_download: Whether to automatically download the dialect pack (default: True)
-    /// 
+    ///     ignore_chars: Characters to strip before chunking (default: none)
+    ///
     /// If auto_download is True and the dialect pack is not found locally,
     /// it will be downloaded from GitHub automatically.
     #[new]
-    #[pyo3(signature = (dialect_name=None, base_path=None, auto_download=true))]
-    fn new(dialect_name: Option<&str>, base_path: Option<&str>, auto_download: bool) -> PyResult<Self> {
-        let mut trie = Trie::new();
-        #[cfg(feature = "download")]
-        let mut adjust = None;
+    #[pyo3(signature = (dialect_name=None, base_path=None, auto_download=true, ignore_chars=None))]
+    fn new(
+        dialect_name: Option<&str>,
+        base_path: Option<&str>,
+        auto_download: bool,
+        ignore_chars: Option<Vec<char>>,
+    ) -> PyResult<Self> {
+        let ignore_chars = ignore_chars.unwrap_or_default();
 
         #[cfg(feature = "download")]
         if auto_download {
@@ -163,41 +170,42 @@ impl PyWordTokenizer {
             let base = base_path.map(std::path::Path::new);
             let config = Config::new(Some(dialect), base)
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
-            trie = config
-                .build_trie()
+            let mut pipeline = RustWordTokenizer::from_config(&config)
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
-            let mut rule_paths = Vec::new();
-            if let Some(paths) = config.dictionary.get("rules") {
-                rule_paths.extend(paths.iter().cloned());
-            }
-            if let Some(paths) = config.adjustments.get("rules") {
-                rule_paths.extend(paths.iter().cloned());
-            }
-            adjust = Some(
-                AdjustTokens::from_rule_files(&rule_paths)
-                    .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?,
-            );
+            pipeline.set_ignore_chars(ignore_chars.clone());
+            return Ok(PyWordTokenizer {
+                pipeline: Some(pipeline),
+                fallback_trie: Arc::new(Trie::new()),
+                ignore_chars,
+            });
         }
 
         Ok(PyWordTokenizer {
-            trie: Arc::new(trie),
             #[cfg(feature = "download")]
-            adjust,
+            pipeline: None,
+            fallback_trie: Arc::new(Trie::new()),
+            ignore_chars,
         })
     }
 
+    /// Set characters stripped before chunking (Python `ignore_chars`).
+    fn set_ignore_chars(&mut self, chars: Vec<char>) {
+        self.ignore_chars = chars.clone();
+        #[cfg(feature = "download")]
+        if let Some(pipeline) = self.pipeline.as_mut() {
+            pipeline.set_ignore_chars(chars);
+        }
+    }
+
     /// Load words from a TSV string
-    /// 
+    ///
     /// Format: form\tpos\tlemma\tsense\tfreq
     /// Lines starting with # are comments.
     fn load_tsv(&mut self, tsv_content: &str) {
         let mut builder = TrieBuilder::new();
         builder.load_tsv(tsv_content);
-        // Merge with existing trie - need to get mutable access
         let new_trie = builder.build();
-        let mut trie = (*self.trie).clone();
-        trie.merge(&new_trie);
-        self.trie = Arc::new(trie);
+        self.merge_into_trie(new_trie);
     }
 
     /// Load words from a TSV file
@@ -209,11 +217,11 @@ impl PyWordTokenizer {
     }
 
     /// Load a dialect pack by name
-    /// 
+    ///
     /// Args:
     ///     dialect_name: Name of the dialect pack (e.g., "general")
     ///     base_path: Base path for dialect packs (optional)
-    /// 
+    ///
     /// This will download the dialect pack if not already present.
     #[cfg(feature = "download")]
     #[pyo3(signature = (dialect_name, base_path=None))]
@@ -221,28 +229,16 @@ impl PyWordTokenizer {
         let base = base_path.map(std::path::Path::new);
         let config = Config::new(Some(dialect_name), base)
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
-        let trie = config
-            .build_trie()
+        let mut pipeline = RustWordTokenizer::from_config(&config)
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
-        self.trie = Arc::new(trie);
-
-        let mut rule_paths = Vec::new();
-        if let Some(paths) = config.dictionary.get("rules") {
-            rule_paths.extend(paths.iter().cloned());
-        }
-        if let Some(paths) = config.adjustments.get("rules") {
-            rule_paths.extend(paths.iter().cloned());
-        }
-        self.adjust = Some(
-            AdjustTokens::from_rule_files(&rule_paths)
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?,
-        );
-
+        pipeline.set_ignore_chars(self.ignore_chars.clone());
+        self.pipeline = Some(pipeline);
+        self.fallback_trie = Arc::new(Trie::new());
         Ok(())
     }
 
     /// Add a single word to the dictionary
-    /// 
+    ///
     /// Args:
     ///     word: The word form (with tsek between syllables)
     ///     pos: Part-of-speech tag (optional)
@@ -256,41 +252,85 @@ impl PyWordTokenizer {
             freq,
             ..Default::default()
         };
-        // Clone the trie, modify it, and replace
-        let mut trie = (*self.trie).clone();
+        let mut trie = self.active_trie();
         trie.add_word(word, Some(data));
-        self.trie = Arc::new(trie);
+        self.replace_trie(trie);
     }
 
     /// Tokenize a string
-    /// 
+    ///
     /// Args:
     ///     text: The Tibetan text to tokenize
     ///     split_affixes: Whether to split affixed particles (default: True)
     ///     spaces_as_punct: Whether to treat spaces as punctuation tokens (default: False)
-    /// 
+    ///
     /// Returns:
     ///     List of Token objects
     #[pyo3(signature = (text, split_affixes=true, spaces_as_punct=false))]
-    fn tokenize(&self, text: &str, split_affixes: bool, spaces_as_punct: bool) -> PyResult<Vec<PyToken>> {
-        let tokenizer = RustTokenizer::with_arc(Arc::clone(&self.trie));
-        let mut tokens =
-            tokenizer.tokenize_with_full_options(text, split_affixes, spaces_as_punct);
+    fn tokenize(
+        &self,
+        text: &str,
+        split_affixes: bool,
+        spaces_as_punct: bool,
+    ) -> PyResult<Vec<PyToken>> {
         #[cfg(feature = "download")]
-        if let Some(adj) = &self.adjust {
-            adj.adjust(&mut tokens)
+        if let Some(pipeline) = &self.pipeline {
+            let tokens = pipeline
+                .tokenize_with_options(text, split_affixes, spaces_as_punct)
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+            return Ok(tokens.into_iter().map(PyToken::from).collect());
         }
+
+        let tokenizer = RustTokenizer::with_arc(Arc::clone(&self.fallback_trie));
+        let tokens = tokenizer.tokenize_with_ignore_chars(
+            text,
+            split_affixes,
+            spaces_as_punct,
+            &self.ignore_chars,
+        );
         Ok(tokens.into_iter().map(PyToken::from).collect())
     }
 
     /// Get the number of words in the dictionary
     fn __len__(&self) -> usize {
-        (*self.trie).len()
+        self.active_trie_len()
     }
 
     fn __repr__(&self) -> String {
-        format!("WordTokenizer(words={})", (*self.trie).len())
+        format!("WordTokenizer(words={})", self.active_trie_len())
+    }
+}
+
+impl PyWordTokenizer {
+    fn active_trie_len(&self) -> usize {
+        #[cfg(feature = "download")]
+        if let Some(pipeline) = &self.pipeline {
+            return pipeline.trie().len();
+        }
+        self.fallback_trie.len()
+    }
+
+    fn active_trie(&self) -> Trie {
+        #[cfg(feature = "download")]
+        if let Some(pipeline) = &self.pipeline {
+            return (*pipeline.trie_arc()).clone();
+        }
+        (*self.fallback_trie).clone()
+    }
+
+    fn replace_trie(&mut self, trie: Trie) {
+        #[cfg(feature = "download")]
+        if let Some(pipeline) = self.pipeline.as_mut() {
+            pipeline.set_trie(trie);
+            return;
+        }
+        self.fallback_trie = Arc::new(trie);
+    }
+
+    fn merge_into_trie(&mut self, new_trie: Trie) {
+        let mut trie = self.active_trie();
+        trie.merge(&new_trie);
+        self.replace_trie(trie);
     }
 }
 
@@ -515,6 +555,20 @@ fn get_syls(text: &str) -> Vec<String> {
 #[pyfunction]
 fn tokenize_simple(text: &str) -> Vec<PyToken> {
     PySimpleTokenizer::tokenize(text)
+}
+
+/// Normalize raw Tibetan corpus text into a single cleaned line
+///
+/// Args:
+///     text: The Tibetan text to normalize
+///     strip_control: Drop Unicode category C characters except newlines
+///
+/// Returns:
+///     The normalized text with all line breaks merged
+#[pyfunction]
+#[pyo3(signature = (text, strip_control=true))]
+fn normalize_corpus(text: &str, strip_control: bool) -> String {
+    crate::normalize::normalize_corpus_with_options(text, strip_control)
 }
 
 /// Download a dialect pack from GitHub
@@ -774,6 +828,7 @@ fn botok_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(chunk, m)?)?;
     m.add_function(wrap_pyfunction!(get_syls, m)?)?;
     m.add_function(wrap_pyfunction!(tokenize_simple, m)?)?;
+    m.add_function(wrap_pyfunction!(normalize_corpus, m)?)?;
     m.add_function(wrap_pyfunction!(sentence_tokenize, m)?)?;
     m.add_function(wrap_pyfunction!(paragraph_tokenize, m)?)?;
     

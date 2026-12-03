@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::dialect_pack::{
-    build_trie_from_dialect_pack, get_dialect_pack, list_pack_component_by_category,
+    build_trie_from_category_maps, get_dialect_pack, list_pack_component_by_category,
     DialectPackError, DEFAULT_DIALECT_PACK,
 };
 use crate::tokenizer::Tokenizer;
@@ -80,12 +80,39 @@ impl Config {
         Ok(())
     }
 
-    /// Build a trie with Python WordTokenizer inflection semantics.
-    pub fn build_trie(&self) -> Result<Trie, DialectPackError> {
-        build_trie_from_dialect_pack(&self.dialect_pack_path)
+    /// Ordered AdjustTokens rule TSV paths (`dictionary/rules` then `adjustments/rules`).
+    pub fn rule_paths(&self) -> Vec<PathBuf> {
+        let mut paths = Vec::new();
+        if let Some(p) = self.dictionary.get("rules") {
+            paths.extend(p.iter().cloned());
+        }
+        if let Some(p) = self.adjustments.get("rules") {
+            paths.extend(p.iter().cloned());
+        }
+        paths
     }
 
-    /// Construct a `Tokenizer` from this config's dialect pack.
+    /// Paths to `particles.tsv` under dictionary `words_non_inflected` (merge-aware).
+    pub fn particle_lemma_paths(&self) -> Vec<PathBuf> {
+        self.dictionary
+            .get("words_non_inflected")
+            .into_iter()
+            .flatten()
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|n| n == "particles.tsv")
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Build a trie from the merged dictionary/adjustments maps.
+    pub fn build_trie(&self) -> Result<Trie, DialectPackError> {
+        build_trie_from_category_maps(&self.dictionary, &self.adjustments)
+    }
+
+    /// Construct a `Tokenizer` from this config's merged maps.
     pub fn build_tokenizer(&self) -> Result<Tokenizer, DialectPackError> {
         Ok(Tokenizer::new(self.build_trie()?))
     }
@@ -107,20 +134,25 @@ mod tests {
         dir
     }
 
-    #[test]
-    fn config_from_path_lists_categories() {
-        let base = unique_temp("from-path");
-        let pack = base.join("mini");
+    fn write_mini_pack(base: &Path, name: &str, word_tsv: &str) -> PathBuf {
+        let pack = base.join(name);
         fs::create_dir_all(pack.join("dictionary/words")).unwrap();
         fs::create_dir_all(pack.join("dictionary/words_non_inflected")).unwrap();
         fs::create_dir_all(pack.join("adjustments/rules")).unwrap();
-        fs::write(pack.join("dictionary/words/a.tsv"), "བུམ་པ\tNOUN\t\t\t1\n").unwrap();
+        fs::write(pack.join("dictionary/words/a.tsv"), word_tsv).unwrap();
         fs::write(
             pack.join("dictionary/words_non_inflected/p.tsv"),
             "གིས\tPART\t\t\t1\n",
         )
         .unwrap();
         fs::write(pack.join("adjustments/rules/r.tsv"), "").unwrap();
+        pack
+    }
+
+    #[test]
+    fn config_from_path_lists_categories() {
+        let base = unique_temp("from-path");
+        let pack = write_mini_pack(&base, "mini", "བུམ་པ\tNOUN\t\t\t1\n");
 
         let cfg = Config::from_path(&pack).unwrap();
         assert_eq!(cfg.profile(), "mini");
@@ -130,6 +162,28 @@ mod tests {
         let trie = cfg.build_trie().unwrap();
         assert!(trie.has_word(&["བུམ", "པ"]));
         assert!(trie.has_word(&["བུམ", "པར"]));
+
+        fs::remove_dir_all(base).ok();
+    }
+
+    #[test]
+    fn add_dialect_pack_merge_affects_build_trie() {
+        let base = unique_temp("merge");
+        let pack_a = write_mini_pack(&base, "a", "བུམ་པ\tNOUN\t\t\t1\n");
+        let pack_b = write_mini_pack(&base, "b", "ཆུ\tNOUN\t\t\t1\n");
+
+        let mut cfg = Config::from_path(&pack_a).unwrap();
+        cfg.add_dialect_pack(&pack_b).unwrap();
+
+        let trie = cfg.build_trie().unwrap();
+        assert!(
+            trie.has_word(&["བུམ", "པ"]),
+            "base pack words must remain after merge"
+        );
+        assert!(
+            trie.has_word(&["ཆུ"]),
+            "merged pack words must be visible to build_trie"
+        );
 
         fs::remove_dir_all(base).ok();
     }

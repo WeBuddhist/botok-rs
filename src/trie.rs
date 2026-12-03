@@ -487,9 +487,11 @@ impl TrieBuilder {
                         ..Default::default()
                     };
 
-                    // Build sense
+                    // Build sense (lemma mirrors Python Trie sense entries)
+                    let sense_lemma = lemma.clone().or_else(|| Some(join_lemma_syls(form)));
                     let sense = Sense {
                         pos: pos.clone(),
+                        lemma: sense_lemma,
                         freq,
                         sense: sense_text.clone(),
                         affixed: is_affixed,
@@ -510,8 +512,10 @@ impl TrieBuilder {
                     ..Default::default()
                 };
 
+                let sense_lemma = lemma.clone().or_else(|| Some(join_lemma_syls(form)));
                 let sense = Sense {
                     pos: pos.clone(),
+                    lemma: sense_lemma,
                     freq,
                     sense: sense_text.clone(),
                     ..Default::default()

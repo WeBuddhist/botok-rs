@@ -4,7 +4,7 @@
 //! including splitting affixed particles, merging dagdra, and generating lemmas.
 
 use crate::syllable::{is_dagdra, TSEK};
-use crate::token::{ChunkType, Token};
+use crate::token::{ChunkType, Sense, Token};
 
 /// Split tokens that contain affixed particles.
 ///
@@ -140,11 +140,13 @@ fn merge_two_tokens(first: &Token, second: &Token) -> Token {
     // Keep first token's linguistic info, mark as merged
     merged.pos = first.pos.clone();
     merged.freq = first.freq;
+    merged.is_skrt = first.is_skrt;
+    merged.senses = first.senses.clone();
     merged.has_merged_dagdra = true;
-    
-    // Generate lemma from cleaned text
+
+    // Generate lemma from cleaned text (sense lemma stays on the host entry)
     merged.lemma = Some(merged.text_cleaned());
-    
+
     merged
 }
 
@@ -165,6 +167,19 @@ pub fn generate_default_lemmas(tokens: &mut [Token]) {
 /// based on frequency or other heuristics.
 pub fn choose_default_senses(tokens: &mut [Token]) {
     for token in tokens.iter_mut() {
+        // Unknown / NO_POS tokens still get a sense entry (Python WordTokenizer).
+        if token.senses.is_empty() && !token.syls.is_empty() {
+            token.senses.push(Sense {
+                pos: token.pos.clone(),
+                lemma: token
+                    .lemma
+                    .clone()
+                    .or_else(|| Some(token.text_cleaned())),
+                freq: token.freq,
+                ..Default::default()
+            });
+        }
+
         if token.senses.len() > 1 {
             // Sort by frequency (highest first) and take the first
             token.senses.sort_by(|a, b| {
@@ -172,7 +187,7 @@ pub fn choose_default_senses(tokens: &mut [Token]) {
                 let freq_b = b.freq.unwrap_or(0);
                 freq_b.cmp(&freq_a)
             });
-            
+
             // Use the best sense's POS if token doesn't have one
             if token.pos.is_none() {
                 if let Some(best_sense) = token.senses.first() {

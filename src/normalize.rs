@@ -4,6 +4,14 @@
 //! This is path-affecting for WordTokenizer when used as a prep step: inputs
 //! with discouraged/deprecated Tibetan codepoints tokenize differently after
 //! normalization.
+//!
+//! [`normalize_corpus`] combines Python botok's `normalize_corpus` and
+//! `merge_lines` into one cleanup pass for raw corpus text.
+
+use once_cell::sync::Lazy;
+use regex::Regex;
+use unicode_general_category::{get_general_category, GeneralCategory};
+use unicode_normalization::UnicodeNormalization;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Cat {
@@ -202,6 +210,66 @@ pub fn normalize_unicode_with_form(s: &str, nfd: bool) -> String {
     normalize_invalid_start_string(&s)
 }
 
+static LINE_BREAKS: Lazy<Regex> =
+    Lazy::new(|| Regex::new("\r\n?|\u{0085}|\u{2028}|\u{2029}").unwrap());
+static BLANKS_BEFORE_NL: Lazy<Regex> = Lazy::new(|| Regex::new("[ \t]+\n").unwrap());
+static BLANKS_AFTER_NL: Lazy<Regex> = Lazy::new(|| Regex::new("\n[ \t]+").unwrap());
+static TSHEGS_BEFORE_NL: Lazy<Regex> = Lazy::new(|| Regex::new("\u{0f0b}{2,}\n").unwrap());
+static TSHEGS_AFTER_NL: Lazy<Regex> = Lazy::new(|| Regex::new("\n\u{0f0b}{2,}").unwrap());
+static LETTER_BEFORE_NL: Lazy<Regex> =
+    Lazy::new(|| Regex::new("([\u{0f40}-\u{0fbc}])\n").unwrap());
+
+fn is_other_category(c: char) -> bool {
+    matches!(
+        get_general_category(c),
+        GeneralCategory::Control
+            | GeneralCategory::Format
+            | GeneralCategory::Surrogate
+            | GeneralCategory::PrivateUse
+            | GeneralCategory::Unassigned
+    )
+}
+
+fn strip_control_chars(s: &str) -> String {
+    s.chars().filter(|&c| c == '\n' || !is_other_category(c)).collect()
+}
+
+fn merge_lines(s: &str) -> String {
+    let s = BLANKS_BEFORE_NL.replace_all(s, "\n");
+    let s = BLANKS_AFTER_NL.replace_all(&s, "\n");
+    let s = TSHEGS_BEFORE_NL.replace_all(&s, "\u{0f0b}\n");
+    let s = TSHEGS_AFTER_NL.replace_all(&s, "\n\u{0f0b}");
+    let s = LETTER_BEFORE_NL.replace_all(&s, "$1 \n");
+    s.replace('\n', "")
+}
+
+/// Normalize raw Tibetan corpus text into a single cleaned line.
+///
+/// Equivalent to [`normalize_corpus_with_options`] with `strip_control = true`.
+pub fn normalize_corpus(s: &str) -> String {
+    normalize_corpus_with_options(s, true)
+}
+
+/// Normalize raw Tibetan corpus text into a single cleaned line.
+///
+/// Applies NFC, unifies line breaks to `\n`, optionally drops every character
+/// in Unicode category `C*` (except `\n`), merges lines while keeping syllable
+/// boundaries, runs [`normalize_unicode`], then maps U+0F0C to U+0F0B and
+/// U+0F0E to two U+0F0D.
+///
+/// Line breaks are unified before control characters are stripped, because
+/// CR and NEL are themselves control characters.
+pub fn normalize_corpus_with_options(s: &str, strip_control: bool) -> String {
+    let s: String = s.nfc().collect();
+    let mut s = LINE_BREAKS.replace_all(&s, "\n").into_owned();
+    if strip_control {
+        s = strip_control_chars(&s);
+    }
+    let s = normalize_unicode(&merge_lines(&s));
+    s.replace('\u{0f0c}', "\u{0f0b}")
+        .replace('\u{0f0e}', "\u{0f0d}\u{0f0d}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,5 +286,48 @@ mod tests {
             normalize_unicode("\u{0f40}\u{0f77}"),
             "\u{0f40}\u{0fb2}\u{0f71}\u{0f80}"
         );
+    }
+
+    #[test]
+    fn corpus_joins_lines_after_tsheg_or_shad() {
+        assert_eq!(normalize_corpus("བཀྲ་ཤིས་\nབདེ་ལེགས།"), "བཀྲ་ཤིས་བདེ་ལེགས།");
+        assert_eq!(normalize_corpus("ལེགས།\nབཀྲ"), "ལེགས།བཀྲ");
+    }
+
+    #[test]
+    fn corpus_keeps_syllable_boundary_at_bare_letter() {
+        assert_eq!(normalize_corpus("བཀྲ་ཤིས\nབདེ"), "བཀྲ་ཤིས བདེ");
+        assert_eq!(normalize_corpus("ཀ\n\nཁ"), "ཀ ཁ");
+    }
+
+    #[test]
+    fn corpus_unifies_all_line_breaks() {
+        for nl in ["\r\n", "\r", "\u{0085}", "\u{2028}", "\u{2029}"] {
+            assert_eq!(normalize_corpus(&format!("ཀ{nl}ཁ")), "ཀ ཁ", "{nl:?}");
+        }
+    }
+
+    #[test]
+    fn corpus_trims_blanks_and_folds_edge_tshegs() {
+        assert_eq!(
+            normalize_corpus_with_options("ཀ་་ \t\n\t ་་ཁ", false),
+            "ཀ་་ཁ"
+        );
+        assert_eq!(normalize_corpus("ཀ་་ཁ"), "ཀ་་ཁ");
+    }
+
+    #[test]
+    fn corpus_strips_control_and_format_chars() {
+        assert_eq!(normalize_corpus("ཀ\u{200d}\u{0000}\u{e000}ཁ"), "ཀཁ");
+        assert_eq!(
+            normalize_corpus_with_options("ཀ\u{200d}ཁ", false),
+            "ཀ\u{200d}ཁ"
+        );
+    }
+
+    #[test]
+    fn corpus_applies_tibetan_and_punctuation_fixes() {
+        assert_eq!(normalize_corpus("ཀ༌ཁ༎"), "ཀ་ཁ།།");
+        assert_eq!(normalize_corpus("ཀ\u{0f73}"), "ཀ\u{0f71}\u{0f72}");
     }
 }

@@ -74,7 +74,10 @@ pub mod python;
 pub use char_categories::{get_char_category, BoString, CharCategory};
 pub use chunker::{Chunk, Chunker};
 pub use modifiers::{apply_all_modifiers, merge_dagdra, split_affixed, generate_default_lemmas};
-pub use normalize::{normalize_unicode, normalize_unicode_with_form};
+pub use normalize::{
+    normalize_corpus, normalize_corpus_with_options, normalize_unicode,
+    normalize_unicode_with_form,
+};
 pub use sentence::{sentence_tokenize, paragraph_tokenize, Sentence, Paragraph};
 pub use syllable::{SylComponents, AffixData, is_dagdra, DAGDRA, TSEK};
 pub use token::{AffixationInfo, ChunkType, Sense, Token};
@@ -87,16 +90,18 @@ pub use dialect_pack::{
     get_dialect_pack, get_default_dialect_pack, download_dialect_pack,
     dialect_pack_path, dialect_pack_exists, list_dictionary_files,
     list_pack_component_by_category, build_trie_from_dialect_pack,
-    default_base_path, legacy_pybo_base_path, resolve_dialect_pack_path,
-    resolve_dialect_pack_path_with_bases, is_valid_dialect_pack,
-    DialectPackError, DEFAULT_DIALECT_PACK,
+    build_trie_from_category_maps, default_base_path, legacy_pybo_base_path,
+    resolve_dialect_pack_path, resolve_dialect_pack_path_with_bases,
+    is_valid_dialect_pack, DialectPackError, DEFAULT_DIALECT_PACK,
 };
 
 #[cfg(feature = "download")]
 pub use config::Config;
 
 pub use cql::{parse_replace_cql, apply_replace_attrs, Query as CqlQuery, CqlError};
-pub use adjust::{AdjustTokens, AdjustRule, AdjustOp, AdjustError};
+pub use adjust::{
+    token_merge, token_split, AdjustError, AdjustOp, AdjustRule, AdjustTokens, SplitMode,
+};
 
 #[cfg(feature = "download")]
 pub use word_tokenizer::{WordTokenizer, WordTokenizerError};
