@@ -212,12 +212,20 @@ pub fn normalize_unicode_with_form(s: &str, nfd: bool) -> String {
 
 static LINE_BREAKS: Lazy<Regex> =
     Lazy::new(|| Regex::new("\r\n?|\u{0085}|\u{2028}|\u{2029}").unwrap());
+static ANY_LINE_BREAK: Lazy<Regex> =
+    Lazy::new(|| Regex::new("\r\n?|\n|\u{0085}|\u{2028}|\u{2029}").unwrap());
 static BLANKS_BEFORE_NL: Lazy<Regex> = Lazy::new(|| Regex::new("[ \t]+\n").unwrap());
 static BLANKS_AFTER_NL: Lazy<Regex> = Lazy::new(|| Regex::new("\n[ \t]+").unwrap());
 static TSHEGS_BEFORE_NL: Lazy<Regex> = Lazy::new(|| Regex::new("\u{0f0b}{2,}\n").unwrap());
 static TSHEGS_AFTER_NL: Lazy<Regex> = Lazy::new(|| Regex::new("\n\u{0f0b}{2,}").unwrap());
 static LETTER_BEFORE_NL: Lazy<Regex> =
     Lazy::new(|| Regex::new("([\u{0f40}-\u{0fbc}])\n").unwrap());
+static FOLIO_OPENING: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(
+        "^[ \t\u{feff}]*[\u{0f01}-\u{0f07}\u{0f09}\u{0f0a}\u{0fd0}\u{0fd1}\u{0fd3}-\u{0fd8}]+[\u{0f0b}\u{0f0d}-\u{0f14} ]*",
+    )
+    .unwrap()
+});
 
 fn is_other_category(c: char) -> bool {
     matches!(
@@ -232,6 +240,28 @@ fn is_other_category(c: char) -> bool {
 
 fn strip_control_chars(s: &str) -> String {
     s.chars().filter(|&c| c == '\n' || !is_other_category(c)).collect()
+}
+
+fn remove_folio_openings(s: &str) -> String {
+    let breaks = ANY_LINE_BREAK
+        .find_iter(s)
+        .map(|m| m.range())
+        .chain(std::iter::once(s.len()..s.len()));
+    let mut out = String::with_capacity(s.len());
+    let mut folio_start = true;
+    let mut line_start = 0;
+    for brk in breaks {
+        let line = &s[line_start..brk.start];
+        if folio_start {
+            out.push_str(&FOLIO_OPENING.replace(line, ""));
+        } else {
+            out.push_str(line);
+        }
+        out.push_str(&s[brk.clone()]);
+        folio_start = line.trim_matches([' ', '\t', '\u{feff}']).is_empty();
+        line_start = brk.end;
+    }
+    out
 }
 
 fn merge_lines(s: &str) -> String {
@@ -252,15 +282,20 @@ pub fn normalize_corpus(s: &str) -> String {
 
 /// Normalize raw Tibetan corpus text into a single cleaned line.
 ///
-/// Applies NFC, unifies line breaks to `\n`, optionally drops every character
-/// in Unicode category `C*` (except `\n`), merges lines while keeping syllable
+/// Applies NFC, removes folio openings such as `༄༅། །` (a yig mgo with its
+/// trailing shads at the start of the text or right after a blank line),
+/// unifies line breaks to `\n`, optionally drops every character in Unicode
+/// category `C*` (except `\n`), merges lines while keeping syllable
 /// boundaries, runs [`normalize_unicode`], then maps U+0F0C to U+0F0B and
 /// U+0F0E to two U+0F0D.
+///
+/// Yig mgo elsewhere, such as those opening titles mid-folio, are kept.
 ///
 /// Line breaks are unified before control characters are stripped, because
 /// CR and NEL are themselves control characters.
 pub fn normalize_corpus_with_options(s: &str, strip_control: bool) -> String {
     let s: String = s.nfc().collect();
+    let s = remove_folio_openings(&s);
     let mut s = LINE_BREAKS.replace_all(&s, "\n").into_owned();
     if strip_control {
         s = strip_control_chars(&s);
@@ -323,6 +358,29 @@ mod tests {
             normalize_corpus_with_options("ཀ\u{200d}ཁ", false),
             "ཀ\u{200d}ཁ"
         );
+    }
+
+    #[test]
+    fn corpus_removes_folio_openings() {
+        assert_eq!(normalize_corpus("༄༅། །བཀྲ་ཤིས།"), "བཀྲ་ཤིས།");
+        assert_eq!(
+            normalize_corpus("༄༅། །བཀྲ་ཤིས། །\n\n༄༅། །བདེ་ལེགས"),
+            "བཀྲ་ཤིས། །བདེ་ལེགས"
+        );
+        assert_eq!(normalize_corpus("བཀྲ་ཤིས\n \t\n\n༄༅། །བདེ"), "བཀྲ་ཤིས བདེ");
+        assert_eq!(normalize_corpus("\u{feff}༄༅། །ཀ།\r\n\r\n༄༅། །ཁ"), "ཀ།ཁ");
+        assert_eq!(normalize_corpus("ཀ།\u{2029}\u{2029}༄༅། །ཁ"), "ཀ།ཁ");
+    }
+
+    #[test]
+    fn corpus_keeps_yig_mgo_outside_folio_openings() {
+        assert_eq!(
+            normalize_corpus("ལེགས། །༄༅། །རྒྱ་གར"),
+            "ལེགས། །༄༅། །རྒྱ་གར"
+        );
+        assert_eq!(normalize_corpus("ལེགས། །\n༄། །རྒྱ"), "ལེགས། །༄། །རྒྱ");
+        assert_eq!(normalize_corpus("ལེགས། །\r\n༄། །རྒྱ"), "ལེགས། །༄། །རྒྱ");
+        assert_eq!(normalize_corpus("ཀ།༈ཁ"), "ཀ།༈ཁ");
     }
 
     #[test]
