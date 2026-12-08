@@ -47,6 +47,7 @@ pub mod char_categories;
 pub mod chunker;
 pub mod modifiers;
 pub mod normalize;
+pub mod punctuation;
 pub mod sentence;
 pub mod syllable;
 pub mod token;
@@ -77,6 +78,10 @@ pub use modifiers::{apply_all_modifiers, merge_dagdra, split_affixed, generate_d
 pub use normalize::{
     normalize_corpus, normalize_corpus_with_options, normalize_unicode,
     normalize_unicode_with_form,
+};
+pub use punctuation::{
+    normalize_punctuation, normalize_punctuation_with_options, PunctuationNormalization,
+    PunctuationOptions,
 };
 pub use sentence::{sentence_tokenize, paragraph_tokenize, Sentence, Paragraph};
 pub use syllable::{SylComponents, AffixData, is_dagdra, DAGDRA, TSEK};

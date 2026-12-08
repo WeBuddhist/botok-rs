@@ -60,6 +60,7 @@ from .botok_rs import (
     get_syls,
     tokenize_simple,
     normalize_corpus,
+    normalize_punctuation,
     sentence_tokenize,
     paragraph_tokenize,
     # Dialect pack functions
@@ -85,6 +86,7 @@ __all__ = [
     "get_syls",
     "tokenize_simple",
     "normalize_corpus",
+    "normalize_punctuation",
     "sentence_tokenize",
     "paragraph_tokenize",
     # Dialect pack functions

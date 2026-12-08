@@ -571,6 +571,45 @@ fn normalize_corpus(text: &str, strip_control: bool) -> String {
     crate::normalize::normalize_corpus_with_options(text, strip_control)
 }
 
+/// Normalize Tibetan punctuation (port of botok's normalize_punctuation)
+///
+/// Args:
+///     text: The Tibetan text to normalize
+///     use_gter_shad: Write shads as gter tsheg ༔
+///     original_eol: Keep line breaks; if False, lines are joined
+///     return_positions: Return (text, positions, counts) instead of text
+///
+/// Returns:
+///     The normalized text, or a (text, positions, counts) tuple where
+///     positions[j] is the character offset in the input that produced
+///     character j of text (plus a final sentinel), and counts maps each
+///     rule name to the number of changes it made
+#[pyfunction]
+#[pyo3(signature = (text, use_gter_shad=false, original_eol=true, return_positions=false))]
+fn normalize_punctuation(
+    py: Python<'_>,
+    text: &str,
+    use_gter_shad: bool,
+    original_eol: bool,
+    return_positions: bool,
+) -> PyResult<PyObject> {
+    use crate::punctuation::{normalize_punctuation_with_options, PunctuationOptions};
+
+    let options = PunctuationOptions {
+        use_gter_shad,
+        original_eol,
+    };
+    let result = normalize_punctuation_with_options(text, options);
+    if !return_positions {
+        return Ok(result.text.into_py(py));
+    }
+    let counts = PyDict::new_bound(py);
+    for (name, n) in result.counts {
+        counts.set_item(name, n)?;
+    }
+    Ok((result.text, result.positions, counts).into_py(py))
+}
+
 /// Download a dialect pack from GitHub
 /// 
 /// Args:
@@ -829,6 +868,7 @@ fn botok_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(get_syls, m)?)?;
     m.add_function(wrap_pyfunction!(tokenize_simple, m)?)?;
     m.add_function(wrap_pyfunction!(normalize_corpus, m)?)?;
+    m.add_function(wrap_pyfunction!(normalize_punctuation, m)?)?;
     m.add_function(wrap_pyfunction!(sentence_tokenize, m)?)?;
     m.add_function(wrap_pyfunction!(paragraph_tokenize, m)?)?;
     
