@@ -11,33 +11,29 @@ use crate::token::{ChunkType, Sense, Token};
 /// This modifies the token list in place, splitting tokens where the last
 /// syllable is an affixed particle (e.g., "བཀྲ་ཤིས་ཀྱིས" -> "བཀྲ་ཤིས" + "ཀྱིས").
 pub fn split_affixed(tokens: &mut Vec<Token>) {
-    let mut i = 0;
-    while i < tokens.len() {
-        // Check if this token has affixation info and should be split
-        if let Some(ref affixation) = tokens[i].affixation {
-            // Check that there's no sense that explicitly says "affixed: false"
-            let should_split = !tokens[i].senses.iter().any(|s| !s.affixed);
-
-            if should_split && tokens[i].syls.len() > 1 {
-                let affix_len = affixation.len;
-                
-                // Calculate split point
-                if let Some(last_syl) = tokens[i].syls.last() {
-                    if last_syl.chars().count() >= affix_len {
-                        // Split the token
-                        let (host, particle) = split_token_at_affix(&tokens[i], affix_len);
-                        
-                        // Replace original with host and insert particle
-                        tokens[i] = host;
-                        tokens.insert(i + 1, particle);
-                        
-                        i += 1; // Skip the newly inserted particle
-                    }
-                }
+    // Build a new list: inserting into the old one moves every later token each time.
+    let old = std::mem::take(tokens);
+    tokens.reserve(old.len() + old.len() / 4);
+    for token in old {
+        match affix_to_split(&token) {
+            Some(affix_len) => {
+                let (host, particle) = split_token_at_affix(&token, affix_len);
+                tokens.push(host);
+                tokens.push(particle);
             }
+            None => tokens.push(token),
         }
-        i += 1;
     }
+}
+
+/// The length of the affix to split off this token, if there is one.
+fn affix_to_split(token: &Token) -> Option<usize> {
+    let affix_len = token.affixation.as_ref()?.len;
+    // Check that there's no sense that explicitly says "affixed: false"
+    let should_split = !token.senses.iter().any(|s| !s.affixed);
+    let last_syl = token.syls.last()?;
+    (should_split && token.syls.len() > 1 && last_syl.chars().count() >= affix_len)
+        .then_some(affix_len)
 }
 
 /// Split a token at the affix boundary
@@ -99,23 +95,20 @@ fn split_token_at_affix(token: &Token, affix_len: usize) -> (Token, Token) {
 /// In Tibetan, these particles are often written separately but should be
 /// considered part of the preceding word for many NLP tasks.
 pub fn merge_dagdra(tokens: &mut Vec<Token>) {
-    if tokens.len() <= 1 {
-        return;
-    }
-
-    let mut i = 0;
-    while i < tokens.len() - 1 {
-        let is_text_pair = tokens[i].chunk_type == ChunkType::Text
-            && tokens[i + 1].chunk_type == ChunkType::Text;
-        
-        if is_text_pair && is_dagdra(&tokens[i + 1].text_cleaned()) {
-            // Merge the dagdra with the previous token
-            let merged = merge_two_tokens(&tokens[i], &tokens[i + 1]);
-            tokens[i] = merged;
-            tokens.remove(i + 1);
-            // Don't increment i - check if the new merged token can merge again
-        } else {
-            i += 1;
+    // Build a new list: removing from the old one moves every later token each time.
+    let old = std::mem::take(tokens);
+    tokens.reserve(old.len());
+    for token in old {
+        match tokens.last_mut() {
+            // A merged token can merge again with the next one.
+            Some(previous)
+                if previous.chunk_type == ChunkType::Text
+                    && token.chunk_type == ChunkType::Text
+                    && is_dagdra(&token.text_cleaned()) =>
+            {
+                *previous = merge_two_tokens(previous, &token);
+            }
+            _ => tokens.push(token),
         }
     }
 }
