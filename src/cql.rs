@@ -5,6 +5,7 @@
 //! Interval operators (`{}`, `?`, `+`, `*`) are rejected with a clear error.
 
 use crate::token::Token;
+use once_cell::sync::OnceCell;
 use regex::Regex;
 
 const DEFAULT_FIELD: &str = "text_cleaned";
@@ -27,6 +28,8 @@ struct AttrExpr {
     attribute: String,
     negate: bool,
     values: Vec<String>,
+    /// `values` as regexes, compiled once at the first match instead of for every token.
+    patterns: OnceCell<Vec<Option<Regex>>>,
 }
 
 #[derive(Debug, Clone)]
@@ -227,6 +230,7 @@ impl AttrExpr {
                 attribute,
                 negate,
                 values,
+                patterns: OnceCell::new(),
             },
             i,
         ))
@@ -234,12 +238,16 @@ impl AttrExpr {
 
     fn matches(&self, token: &Token) -> bool {
         let field = token_attr(token, &self.attribute);
-        let matched = self.values.iter().any(|pat| {
-            // Python compiles ^pat$ as regex; for literal rule values this is exact match.
-            Regex::new(&format!("^{pat}$"))
-                .map(|re| re.is_match(&field))
-                .unwrap_or(false)
+        // Python compiles ^pat$ as regex; for literal rule values this is exact match.
+        let patterns = self.patterns.get_or_init(|| {
+            self.values
+                .iter()
+                .map(|pat| Regex::new(&format!("^{pat}$")).ok())
+                .collect()
         });
+        let matched = patterns
+            .iter()
+            .any(|re| re.as_ref().is_some_and(|re| re.is_match(&field)));
         if self.negate {
             !matched
         } else {
